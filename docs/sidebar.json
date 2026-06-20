@@ -1,0 +1,27 @@
+{
+  "get-started": [
+    "quickstart",
+    "what-is",
+    "why-this-license"
+  ],
+  "features": [
+    "models",
+    "agents",
+    "sessions",
+    "skills",
+    "tools"
+  ],
+  "how-tos": [
+    "use-interactive-mode",
+    "run-a-task",
+    "configure-models",
+    "use-local-models"
+  ],
+  "reference": [
+    "aia-config",
+    "cli-commands", 
+    "environment-variables",  
+    "logging",  
+    "telemetry"
+  ]
+}

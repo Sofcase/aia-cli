@@ -1,0 +1,104 @@
+# AIA CLI Default Model Configuration
+# This file ships with the application and provides default model selections
+
+models:
+  # Default model to use on startup
+  default:
+    provider: openai
+    name: gpt-5.4-nano
+
+  # Google Gemini models
+  google:
+    - name: gemini-1.5-flash
+      description: Fast, efficient model for most tasks
+      temperature: 0.2
+      max_tokens: 4096
+      top_p: 0.95
+    - name: gemini-1.5-pro
+      description: Advanced reasoning and complex tasks
+      temperature: 0.3
+      max_tokens: 8192
+      top_p: 0.9
+
+  # OpenAI models
+  openai:
+    - name: gpt-5.4-nano
+      description: Fast and cost-effective for simple tasks
+      temperature: 0.2
+      max_tokens: 4096
+      top_p: 0.95
+    - name: gpt-5.4-mini
+      description: Balanced performance and cost
+      temperature: 0.3
+      max_tokens: 8192
+      top_p: 0.95
+    - name: gpt-5.4
+      description: High-capability model for complex tasks
+      temperature: 0.3
+      max_tokens: 16384
+      reasoning_level: medium
+      top_p: 0.9
+    - name: gpt-5.5
+      description: Latest and most capable GPT model
+      temperature: 0.3
+      max_tokens: 32768
+      reasoning_level: medium
+      top_p: 0.9
+
+  # Anthropic Claude models
+  anthropic:
+    - name: claude-3-opus-20240229
+      description: Most capable Claude model
+      temperature: 0.3
+      max_tokens: 4096
+      top_p: 0.95
+    - name: claude-3-sonnet-20240229
+      description: Balanced performance
+      temperature: 0.3
+      max_tokens: 4096
+      top_p: 0.95
+
+  # Openrouter models (multi-provider gateway)
+  openrouter:
+    - name: openai/gpt-4-turbo
+      description: OpenAI GPT-4 via Openrouter
+      temperature: 0.3
+      max_tokens: 8192
+      top_p: 0.95
+    - name: anthropic/claude-3-opus
+      description: Anthropic Claude via Openrouter
+      temperature: 0.3
+      max_tokens: 4096
+      top_p: 0.95
+    - name: meta-llama/llama-3-70b-instruct
+      description: Meta Llama 3 via Openrouter
+      temperature: 0.3
+      max_tokens: 4096
+    - name: openai/gpt-oss-20b:free
+      description: OpenAI GPT-OSS-20B via Openrouter
+      temperature: 0.3
+      max_tokens: 4096
+    - name: xiaomi/mimo-v2-flash:free
+      description: Xiaomi MiMo v2 Flash via Openrouter
+      temperature: 0.3
+      max_tokens: 4096
+
+  # Ollama models (local)
+  ollama:
+    - name: gemma4:e2b
+      description: Gemma 4 E2B (local)
+      temperature: 0.3
+      max_tokens: 4096
+    - name: llama3:70b
+      description: Llama 3 70B (local)
+      temperature: 0.3
+      max_tokens: 4096
+    - name: mistral:7b
+      description: Mistral 7B (local)
+      temperature: 0.3
+      max_tokens: 4096
+    - name: qwen3.5:4b
+      description: Qwen 3.5 4B (local)
+      temperature: 0.3
+      max_tokens: 4096
+    

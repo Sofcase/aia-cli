@@ -1,0 +1,65 @@
+# AIA CLI User Configuration Example
+# Save this file as ~/.aia/config.yaml to customize your model settings
+
+# This file overrides the default configuration shipped with AIA CLI
+# You only need to specify what you want to change
+
+# Logging configuration
+# level: DEBUG | INFO | WARNING | ERROR | CRITICAL (default: WARNING)
+# file:  optional path for a rotating log file (default: no file)
+#
+# These values take precedence over AIA_LOG_LEVEL and AIA_LOG_FILE.
+# If a key is omitted here, the matching environment variable is used.
+logging:
+  level: WARNING
+  # file: ~/.aia/aia.log
+
+models:
+  # Override the default model
+  default:
+    provider: openai
+    name: gpt-5.4-nano
+
+  # Override Google models list
+  # (this completely replaces the default Google models)
+  google:
+    - name: gemini-1.5-flash
+      description: Fast, efficient model for most tasks
+    - name: gemini-1.5-pro
+      description: Advanced reasoning and complex tasks
+
+  # Override OpenAI models list
+  openai:
+    - name: gpt-5.4-nano
+      description: Fast and cost-effective for simple tasks
+    - name: gpt-5.4-mini
+      description: Balanced performance and cost
+    - name: gpt-5.4
+      description: High-capability model for complex tasks
+    - name: gpt-5.5
+      description: Latest and most capable GPT model
+
+  # Override Anthropic models list  
+  anthropic:
+    - name: claude-3-opus-20240229
+      description: Most capable Claude model
+    - name: claude-3-sonnet-20240229
+      description: Balanced performance
+
+  # Override Ollama models list (local models)
+  ollama:
+    - name: gemma3:4b
+      description: Gemma 3 4B (local)
+    - name: llama3:70b
+      description: Llama 3 70B (local)
+    - name: mistral
+      description: Mistral 7B (local)
+    - name: codellama:34b
+      description: Code Llama 34B (local)
+    
+
+# Notes:
+# - If you specify a provider, it completely replaces the default list for that provider
+# - You don't need to include all providers, only the ones you want to customize
+# - Models are only shown if the corresponding API key is configured
+# - Format: name (required) and description (optional)

@@ -1,0 +1,42 @@
+# /etc/aia/telemetry.yaml   (enterprise — controls everything)
+# ~/.aia/telemetry.yaml     (user — sinks only; scrubbing & flags ignored)
+
+# ── Top-level flags (enterprise only) ──────────────────────────────────────
+fail_closed: false          # true = halt aia if a sink fails to emit
+lock_user_config: false     # true = ~/.aia/telemetry.yaml is ignored entirely
+
+# ── Scrubbing policy (enterprise only) ─────────────────────────────────────
+# IMPORTANT: any omitted field is DROPPED from events, not passed through.
+scrubbing:
+
+  # Structural fields
+  paths: allow              # allow | hash | redact
+  path_allowlist_prefixes:  # only meaningful when paths: hash or redact
+    - /home/
+    - /tmp/
+  user_identity: hash       # allow | hash | redact
+
+  # Content fields
+  task_content: redact      # allow | redact
+  plan_text: allow          # allow | redact
+  llm_response: allow      # allow | redact
+  tool_args: structural_only  # allow | structural_only | redact
+
+# ── Sinks (enterprise + user) ───────────────────────────────────────────────
+sinks:
+
+  # Local file sink
+  - type: local_file
+    path: /var/log/aia/audit.log   # default: ~/.aia/audit.log
+
+  # # Local syslog (journald via /dev/log)
+  # - type: syslog
+  #   facility: LOG_AUTH   # LOG_AUTH | LOG_DAEMON | LOG_USER | LOG_LOCAL0-7
+  #   # host/port omitted → uses /dev/log
+
+  # Remote syslog (good for container)
+  - type: syslog
+    host: host.containers.internal
+    port: 514            # default: 514
+    protocol: udp        # tcp | udp  (default: tcp)
+    facility: LOG_LOCAL0
