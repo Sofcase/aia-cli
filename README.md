@@ -3,8 +3,7 @@
 > A general-purpose Intelligent AI agent.
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![LangGraph](https://img.shields.io/badge/LangGraph-powered-green.svg)](https://github.com/langchain-ai/langgraph)
-[![Unix-like](https://img.shields.io/badge/platform-Unix--like-blue.svg)](https://en.wikipedia.org/wiki/Unix-like)
+
 
 `aia CLI` is designed for Unix-like systems, including Linux and macOS. It can inspect files, propose a plan, ask for approval, and complete real tasks inside a directory you trust.
 
