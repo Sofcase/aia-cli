@@ -1,6 +1,6 @@
 # Run a task
 
-Task mode is a good fit for automatic workflows and for times when you already know what you want and do not need an [interactive session](use-interactive-mode).
+Task mode is a good fit for automatic workflows and for times when you already know what you want and do not need an [interactive session](use-interactive-mode.md).
 
 ## Run one task and exit
 

@@ -201,7 +201,7 @@ This is useful when you want one agent to expose only the skills that fit its ro
 
 Once the agent exposes a skill, you can confirm it with `/skills` in an interactive session and then use the skill tag in your prompt.
 
-For more on creating the skill itself, see [Skills](./skills).
+For more on creating the skill itself, see [Skills](./skills.md).
 
 ### User-level custom agent
 

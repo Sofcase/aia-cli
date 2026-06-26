@@ -48,4 +48,4 @@ The `/models` picker only shows models for providers that are actually configure
 
 For example, if you configure OpenAI and Ollama, you can keep a short picker with a fast hosted model, a stronger hosted model, and one local fallback.
 
-For setup and configuration, see [Configure models](../how-to/configure-models) and [Config](../reference/aia-config).
+For setup and configuration, see [Configure models](../how-to/configure-models.md) and [Config](../reference/aia-config.md).

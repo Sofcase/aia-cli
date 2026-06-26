@@ -96,10 +96,10 @@ Provider support for `reasoning_level`:
 
 Providers supported in `models` are `google`, `openai`, `anthropic`, `openrouter`, and `ollama`.
 
-For a step-by-step guide to choosing a default model and editing this config, see [Configure models](../how-to/configure-models).
+For a step-by-step guide to choosing a default model and editing this config, see [Configure models](../how-to/configure-models.md).
 
 ## Logging
 
 Logging is also configured through `~/.aia/config.yaml`, using the `logging` section, and can be overridden with environment variables for one-off runs.
 
-For the full logging reference, supported fields, precedence rules, and troubleshooting guidance, see [Logging reference](logging).
+For the full logging reference, supported fields, precedence rules, and troubleshooting guidance, see [Logging reference](logging.md).

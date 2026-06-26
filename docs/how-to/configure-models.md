@@ -105,4 +105,4 @@ The selector only shows providers that are configured. If a provider has no cred
 | `openrouter` | Multi-provider gateway — use model IDs like `openai/gpt-4-turbo` |
 | `ollama` | Local models running on Ollama |
 
-For the full config format and field reference, see [Config](../reference/aia-config).
+For the full config format and field reference, see [Config](../reference/aia-config.md).

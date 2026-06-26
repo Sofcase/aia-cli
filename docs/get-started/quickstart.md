@@ -55,7 +55,7 @@ export OPENROUTER_API_KEY="your-key"
 
 If you want these values to persist across sessions, add the matching `export` lines to `~/.bashrc` or `~/.zshrc`.
 
-If you want to run local models instead of using an API key, see [Use local models](../how-to/use-local-models).
+If you want to run local models instead of using an API key, see [Use local models](../how-to/use-local-models.md).
 
 ## Run your first task
 
@@ -105,7 +105,7 @@ At that point you will have seen aia CLI create a file, inspect it, modify it, a
 
 ## Next steps
 
-- [About aia CLI](about-aia-cli) — understand the core concepts
-- [Use interactive mode](../how-to/use-interactive-mode) — get more out of a session
-- [Run a task](../how-to/run-a-task) — see the execution flow in more detail
-- [CLI commands reference](../reference/cli-commands) — browse the full command set
+- [About aia CLI](about-aia-cli.md) — understand the core concepts
+- [Use interactive mode](../how-to/use-interactive-mode.md) — get more out of a session
+- [Run a task](../how-to/run-a-task.md) — see the execution flow in more detail
+- [CLI commands reference](../reference/cli-commands.md) — browse the full command set

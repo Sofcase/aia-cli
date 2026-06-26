@@ -97,4 +97,4 @@ aia --input prompts.txt --output results.txt
 When `--input` and `--prompt` are both supplied, `--input` takes precedence and `--prompt` is ignored.
 :::
 
-For step-by-step examples, see [Run a task](../how-to/run-a-task).
+For step-by-step examples, see [Run a task](../how-to/run-a-task.md).

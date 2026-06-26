@@ -79,4 +79,4 @@ If you start a request with `@agent-name`, aia launches that task in a backgroun
 
 When that background task finishes, aia surfaces the result back in the parent session. If you want to move into that background thread directly, use `/sessions` and switch to it.
 
-For more on how sessions fit into everyday use, see [Use interactive mode](../how-to/use-interactive-mode). For more on working with named agents, see [Agents](./agents).
+For more on how sessions fit into everyday use, see [Use interactive mode](../how-to/use-interactive-mode.md). For more on working with named agents, see [Agents](./agents.md).
