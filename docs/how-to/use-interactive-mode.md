@@ -113,6 +113,3 @@ This clears the terminal display so you can keep working from a clean prompt.
 ```
 /exit
 ```
-
-
-

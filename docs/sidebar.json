@@ -1,8 +1,7 @@
 {
   "get-started": [
     "quickstart",
-    "what-is",
-    "why-this-license"
+    "about-aia-cli"
   ],
   "features": [
     "models",
@@ -11,11 +10,14 @@
     "skills",
     "tools"
   ],
-  "how-tos": [
+  "how-to": [
     "use-interactive-mode",
     "run-a-task",
     "configure-models",
     "use-local-models"
+  ],
+  "faq": [
+    "why-this-license"
   ],
   "reference": [
     "aia-config",

@@ -16,7 +16,7 @@
 ## Install
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/bizcodepub/aia-cli/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/sofcase/aia-cli/main/install.sh | bash
 source ~/.bashrc  # or ~/.zshrc
 aia --version
 ```
@@ -32,7 +32,7 @@ export ANTHROPIC_API_KEY="your-key"
 export OPENROUTER_API_KEY="your-key"
 ```
 
-If you want to stay local, see [docs/how-tos/use-local-models.md](docs/how-tos/use-local-models.md).
+If you want to stay local, see [docs/how-to/use-local-models.md](docs/how-to/use-local-models.md).
 
 Confirm models with:
 
@@ -65,4 +65,4 @@ python build.py --no-bump
 
 ## License
 
-See [docs/get-started/why-this-license.md](docs/get-started/why-this-license.md), [LICENSE.md](LICENSE.md), and [LICENSE_EE.md](LICENSE_EE.md).
+See [docs/faq/why-this-license.md](docs/faq/why-this-license.md), [LICENSE.md](LICENSE.md), and [LICENSE_EE.md](LICENSE_EE.md).

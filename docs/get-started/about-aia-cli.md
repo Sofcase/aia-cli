@@ -1,4 +1,4 @@
-# What is aia CLI?
+# About aia CLI
 
 aia CLI is an intelligent AI agent for work that should not stop at an answer. It helps you get real tasks done on your local computer instead of stopping at a suggestion.
 

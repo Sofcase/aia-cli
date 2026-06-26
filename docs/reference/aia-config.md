@@ -96,7 +96,7 @@ Provider support for `reasoning_level`:
 
 Providers supported in `models` are `google`, `openai`, `anthropic`, `openrouter`, and `ollama`.
 
-For a step-by-step guide to choosing a default model and editing this config, see [Configure models](../how-tos/configure-models.md).
+For a step-by-step guide to choosing a default model and editing this config, see [Configure models](../how-to/configure-models.md).
 
 ## Logging
 
