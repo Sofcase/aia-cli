@@ -125,7 +125,7 @@ If a project-level skill and a user-level skill use the same folder name, the pr
 
 ### Making the skill available
 
-In order for a skill to be used, an agent must expose it, see [Agents](./agents.md).
+In order for a skill to be used, an agent must expose it, see [Agents](./agents).
 
 Once the agent makes it available, you can confirm it with:
 
