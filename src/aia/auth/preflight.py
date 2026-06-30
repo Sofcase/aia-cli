@@ -75,6 +75,7 @@ def run_preflight(
                 offline_allowed_until=result.offline_allowed_until.isoformat(),
                 user_id=result.user_id,
             )
+            store.cache_jwks(result.access_token)
             _log.debug("auth: token refreshed (auth_kind=%s)", result.auth_kind)
             return
 
@@ -236,6 +237,7 @@ def _run_activation_flow(
         offline_allowed_until=result.offline_allowed_until.isoformat(),
         user_id=result.user_id,
     )
+    store.cache_jwks(result.access_token)
     _log.debug(
         "auth: activation successful (auth_kind=%s, user_id=%s)", result.auth_kind, result.user_id
     )

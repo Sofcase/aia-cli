@@ -2,15 +2,20 @@
 # Licensed under the terms of the LICENSE file in the project root.
 
 import json
+import time
 import pytest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import jwt as pyjwt
+from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, generate_private_key
+from jwt.algorithms import ECAlgorithm
 
 from aia.auth.auth_client import (
     get_auth_client,
 )
 from aia.ee.auth.device_flow import DeviceCodeResponse, DeviceFlowAuth, TokenResponse
-from aia.auth.token_store import TokenStore
+from aia.auth.token_store import TokenStore, _read_token, _write_token, _delete_token, _decode_claims
 
 pytestmark = pytest.mark.anyio
 
@@ -49,6 +54,45 @@ def auth():
 @pytest.fixture
 def store():
     return TokenStore(username="test-user")
+
+
+@pytest.fixture
+def ec_key():
+    """A throwaway EC P-256 private key for signing test JWTs."""
+    return generate_private_key(SECP256R1())
+
+
+@pytest.fixture
+def make_jwt(ec_key):
+    """Factory: build a signed ES256 JWT with the given claims."""
+    def _make(
+        auth_kind="community",
+        exp_offset: int = 3600,
+        extra: dict | None = None,
+    ) -> str:
+        now = int(time.time())
+        claims = {
+            "sub": "user-123",
+            "iss": "https://auth.example.com",
+            "iat": now,
+            "exp": now + exp_offset,
+            "jti": "test-jti",
+            "auth_kind": auth_kind,
+            "offline_allowed_until": (
+                datetime.now(timezone.utc) + timedelta(days=14)
+            ).isoformat(),
+        }
+        if extra:
+            claims.update(extra)
+        return pyjwt.encode(claims, ec_key, algorithm="ES256")
+    return _make
+
+
+@pytest.fixture
+def jwks(ec_key):
+    """JWKS dict containing the public key matching ec_key."""
+    pub = json.loads(ECAlgorithm.to_jwk(ec_key.public_key()))
+    return {"keys": [pub]}
 
 
 # ---------------------------------------------------------------------------
@@ -168,56 +212,42 @@ async def test_poll_for_token_keeps_polling_on_authorization_pending(auth):
 # ---------------------------------------------------------------------------
 
 
-def test_store_and_retrieve_token_roundtrip(store):
+def test_store_and_retrieve_token_roundtrip(store, tmp_path, make_jwt, jwks):
     """Tokens written via store_token are readable via get_token."""
-    storage: dict = {}
-
-    def fake_set(service, username, value):
-        storage[(service, username)] = value
-
-    def fake_get(service, username):
-        return storage.get((service, username))
+    token_file = tmp_path / "token.json"
+    access_token = make_jwt(auth_kind="community")
 
     with (
-        patch("aia.auth.token_store.keyring.set_password", side_effect=fake_set),
-        patch("aia.auth.token_store.keyring.get_password", side_effect=fake_get),
+        patch("aia.auth.token_store.TOKEN_PATH", token_file),
+        patch("aia.auth.token_store._read_jwks", return_value=jwks),
     ):
-        store.store_token("my-token", token_type="Bearer", expires_in=3600)
+        store.store_token(access_token, refresh_token="my-refresh")
         result = store.get_token()
 
     assert result is not None
-    assert result["access_token"] == "my-token"
-    assert result["token_type"] == "Bearer"
+    assert result["access_token"] == access_token
+    assert result["auth_kind"] == "community"
 
 
 def test_get_token_returns_none_when_absent(store):
-    with patch("aia.auth.token_store.keyring.get_password", return_value=None):
+    with patch("aia.auth.token_store._read_token", return_value=None):
         result = store.get_token()
     assert result is None
 
 
-def test_get_token_returns_none_on_keyring_exception(store):
-    with (
-        patch(
-            "aia.auth.token_store.keyring.get_password", side_effect=Exception("no keyring backend")
-        ),
-        patch("aia.auth.token_store._fallback_read", return_value=None),
-    ):
+def test_get_token_returns_none_on_corrupted_file(store):
+    with patch("aia.auth.token_store._read_token", return_value="not-valid-json"):
         result = store.get_token()
     assert result is None
 
 
-def test_get_token_expired_token_is_deleted_and_returns_none(store):
-    expired_at = (datetime.utcnow() - timedelta(hours=1)).isoformat()
-    token_data = {
-        "access_token": "old-token",
-        "token_type": "Bearer",
-        "stored_at": datetime.utcnow().isoformat(),
-        "expires_at": expired_at,
-    }
+def test_get_token_expired_token_is_deleted_and_returns_none(store, make_jwt, jwks):
+    access_token = make_jwt(exp_offset=-3600)  # expired 1 hour ago
+    stored = json.dumps({"access_token": access_token, "refresh_token": None, "stored_at": ""})
     with (
-        patch("aia.auth.token_store.keyring.get_password", return_value=json.dumps(token_data)),
-        patch("aia.auth.token_store.keyring.delete_password") as mock_del,
+        patch("aia.auth.token_store._read_token", return_value=stored),
+        patch("aia.auth.token_store._read_jwks", return_value=jwks),
+        patch("aia.auth.token_store._delete_token") as mock_del,
     ):
         result = store.get_token()
 
@@ -225,19 +255,17 @@ def test_get_token_expired_token_is_deleted_and_returns_none(store):
     mock_del.assert_called_once()
 
 
-def test_get_token_valid_expiry_returns_token(store):
-    future = (datetime.utcnow() + timedelta(hours=1)).isoformat()
-    token_data = {
-        "access_token": "valid-token",
-        "token_type": "Bearer",
-        "stored_at": datetime.utcnow().isoformat(),
-        "expires_at": future,
-    }
-    with patch("aia.auth.token_store.keyring.get_password", return_value=json.dumps(token_data)):
+def test_get_token_valid_expiry_returns_token(store, make_jwt, jwks):
+    access_token = make_jwt()
+    stored = json.dumps({"access_token": access_token, "refresh_token": None, "stored_at": ""})
+    with (
+        patch("aia.auth.token_store._read_token", return_value=stored),
+        patch("aia.auth.token_store._read_jwks", return_value=jwks),
+    ):
         result = store.get_token()
 
     assert result is not None
-    assert result["access_token"] == "valid-token"
+    assert result["access_token"] == access_token
 
 
 # ---------------------------------------------------------------------------
@@ -245,10 +273,10 @@ def test_get_token_valid_expiry_returns_token(store):
 # ---------------------------------------------------------------------------
 
 
-def test_get_access_token_returns_string(store):
-    token_data = {"access_token": "tok-123", "token_type": "Bearer"}
-    with patch.object(store, "get_token", return_value=token_data):
-        assert store.get_access_token() == "tok-123"
+def test_get_access_token_returns_string(store, make_jwt):
+    access_token = make_jwt()
+    with patch.object(store, "get_token", return_value={"access_token": access_token}):
+        assert store.get_access_token() == access_token
 
 
 def test_get_access_token_returns_none_when_no_token(store):
@@ -261,20 +289,15 @@ def test_get_access_token_returns_none_when_no_token(store):
 # ---------------------------------------------------------------------------
 
 
-def test_delete_token_calls_keyring_delete(store):
-    with patch("aia.auth.token_store.keyring.delete_password") as mock_del:
+def test_delete_token_calls_delete_function(store):
+    with patch("aia.auth.token_store._delete_token") as mock_del:
         store.delete_token()
-    mock_del.assert_called_once_with(TokenStore.SERVICE_NAME, "test-user")
+    mock_del.assert_called_once()
 
 
-def test_delete_token_absent_token_does_not_raise(store):
-    import keyring.errors
-
-    with patch(
-        "aia.auth.token_store.keyring.delete_password",
-        side_effect=keyring.errors.PasswordDeleteError("not found"),
-    ):
-        # Should not raise
+def test_delete_token_absent_token_does_not_raise(store, tmp_path):
+    # Deleting when no file exists should not raise
+    with patch("aia.auth.token_store.TOKEN_PATH", tmp_path / "nonexistent.json"):
         store.delete_token()
 
 
@@ -298,95 +321,73 @@ def test_is_authenticated_false_when_no_token(store):
 # ---------------------------------------------------------------------------
 
 
-def test_store_token_persists_auth_kind(store):
-    storage: dict = {}
-
-    def fake_set(service, username, value):
-        storage[(service, username)] = value
-
-    def fake_get(service, username):
-        return storage.get((service, username))
-
+def test_store_token_persists_auth_kind(store, tmp_path, make_jwt, jwks):
+    token_file = tmp_path / "token.json"
+    access_token = make_jwt(auth_kind="enterprise")
     with (
-        patch("aia.auth.token_store.keyring.set_password", side_effect=fake_set),
-        patch("aia.auth.token_store.keyring.get_password", side_effect=fake_get),
+        patch("aia.auth.token_store.TOKEN_PATH", token_file),
+        patch("aia.auth.token_store._read_jwks", return_value=jwks),
     ):
-        store.store_token("tok", auth_kind="enterprise")
+        store.store_token(access_token)
         result = store.get_token(skip_expiry_check=True)
 
     assert result["auth_kind"] == "enterprise"
 
 
-def test_store_token_persists_offline_allowed_until(store):
-    storage: dict = {}
-
-    def fake_set(service, username, value):
-        storage[(service, username)] = value
-
-    def fake_get(service, username):
-        return storage.get((service, username))
-
-    offline_ts = (datetime.utcnow() + timedelta(days=14)).isoformat()
+def test_store_token_persists_offline_allowed_until(store, tmp_path, make_jwt, jwks):
+    token_file = tmp_path / "token.json"
+    offline_ts = (datetime.now(timezone.utc) + timedelta(days=14)).isoformat()
+    access_token = make_jwt(extra={"offline_allowed_until": offline_ts})
     with (
-        patch("aia.auth.token_store.keyring.set_password", side_effect=fake_set),
-        patch("aia.auth.token_store.keyring.get_password", side_effect=fake_get),
+        patch("aia.auth.token_store.TOKEN_PATH", token_file),
+        patch("aia.auth.token_store._read_jwks", return_value=jwks),
     ):
-        store.store_token("tok", offline_allowed_until=offline_ts)
+        store.store_token(access_token)
         result = store.get_token(skip_expiry_check=True)
 
     assert result["offline_allowed_until"] == offline_ts
 
 
-def test_get_token_skip_expiry_check_returns_expired_token(store):
-    expired_at = (datetime.utcnow() - timedelta(hours=1)).isoformat()
-    token_data = {
-        "access_token": "old-token",
-        "token_type": "Bearer",
-        "auth_kind": "community",
-        "expires_at": expired_at,
-    }
-    with patch("aia.auth.token_store.keyring.get_password", return_value=json.dumps(token_data)):
+def test_get_token_skip_expiry_check_returns_expired_token(store, make_jwt, jwks):
+    access_token = make_jwt(auth_kind="community", exp_offset=-3600)
+    stored = json.dumps({"access_token": access_token, "refresh_token": None, "stored_at": ""})
+    with (
+        patch("aia.auth.token_store._read_token", return_value=stored),
+        patch("aia.auth.token_store._read_jwks", return_value=jwks),
+    ):
         result = store.get_token(skip_expiry_check=True)
 
     assert result is not None
-    assert result["access_token"] == "old-token"
+    assert result["access_token"] == access_token
 
 
-def test_get_token_skip_expiry_check_does_not_delete_token(store):
-    expired_at = (datetime.utcnow() - timedelta(hours=1)).isoformat()
-    token_data = {
-        "access_token": "old-token",
-        "token_type": "Bearer",
-        "auth_kind": "enterprise",
-        "expires_at": expired_at,
-    }
+def test_get_token_skip_expiry_check_does_not_delete_token(store, make_jwt, jwks):
+    access_token = make_jwt(auth_kind="enterprise", exp_offset=-3600)
+    stored = json.dumps({"access_token": access_token, "refresh_token": None, "stored_at": ""})
     with (
-        patch("aia.auth.token_store.keyring.get_password", return_value=json.dumps(token_data)),
-        patch("aia.auth.token_store.keyring.delete_password") as mock_del,
+        patch("aia.auth.token_store._read_token", return_value=stored),
+        patch("aia.auth.token_store._read_jwks", return_value=jwks),
+        patch("aia.auth.token_store._delete_token") as mock_del,
     ):
         store.get_token(skip_expiry_check=True)
 
     mock_del.assert_not_called()
 
 
-def test_store_token_access_expires_at_takes_precedence_over_expires_in(store):
-    storage: dict = {}
-
-    def fake_set(service, username, value):
-        storage[(service, username)] = value
-
-    def fake_get(service, username):
-        return storage.get((service, username))
-
-    future = (datetime.utcnow() + timedelta(hours=2)).isoformat()
+def test_expires_at_comes_from_jwt_exp_claim(store, tmp_path, make_jwt, jwks):
+    token_file = tmp_path / "token.json"
+    now = int(time.time())
+    exp = now + 7200  # 2 hours from now
+    access_token = make_jwt(extra={"exp": exp})
+    expected_expires_at = datetime.fromtimestamp(exp, tz=timezone.utc).isoformat()
     with (
-        patch("aia.auth.token_store.keyring.set_password", side_effect=fake_set),
-        patch("aia.auth.token_store.keyring.get_password", side_effect=fake_get),
+        patch("aia.auth.token_store.TOKEN_PATH", token_file),
+        patch("aia.auth.token_store._read_jwks", return_value=jwks),
     ):
-        store.store_token("tok", expires_in=3600, access_expires_at=future)
+        store.store_token(access_token)
         result = store.get_token(skip_expiry_check=True)
 
-    assert result["expires_at"] == future
+    assert result["expires_at"] == expected_expires_at
 
 
 # ---------------------------------------------------------------------------

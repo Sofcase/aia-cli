@@ -1,24 +1,35 @@
 # Copyright 2026 Sofcase, LLC. All Rights Reserved.
 # Licensed under the terms of the LICENSE file in the project root.
 
-"""Secure token storage using system keyring with file-based fallback."""
+"""Secure token storage using a chmod-600 file under ~/.aia/."""
 
 import json
 import os
-from pathlib import Path
-from datetime import datetime, timedelta, timezone
-from typing import Literal, Optional
+from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Literal, Optional
 
-import keyring
-import keyring.errors
-from typing import TYPE_CHECKING
+import httpx
+import jwt
+from jwt.algorithms import ECAlgorithm
 
+from aia.config.defaults import AIA_HOME
 from aia.log import get_logger
 
 if TYPE_CHECKING:
     from aia.ee.telemetry.emitter import TelemetryEmitter
 
 _log = get_logger("auth.token_store")
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+TOKEN_PATH = AIA_HOME / "token.json"
+JWKS_PATH = AIA_HOME / "jwks.json"
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
 
 def _parse_dt(value: str) -> datetime:
@@ -29,12 +40,9 @@ def _parse_dt(value: str) -> datetime:
     return dt
 
 
-_FALLBACK_PATH = Path.home() / ".config" / "aia" / "token.json"
-
-
-def _fallback_read() -> Optional[str]:
+def _read_token() -> Optional[str]:
     try:
-        return _FALLBACK_PATH.read_text()
+        return TOKEN_PATH.read_text()
     except FileNotFoundError:
         return None
     except OSError as exc:
@@ -42,169 +50,291 @@ def _fallback_read() -> Optional[str]:
         return None
 
 
-def _fallback_write(data: str) -> None:
+def _write_token(data: str) -> None:
     try:
-        _FALLBACK_PATH.parent.mkdir(parents=True, exist_ok=True)
-        _FALLBACK_PATH.write_text(data)
-        os.chmod(_FALLBACK_PATH, 0o600)
+        TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+        TOKEN_PATH.write_text(data)
+        os.chmod(TOKEN_PATH, 0o600)
     except OSError as exc:
         _log.debug("Token file write error: %s", exc)
         raise
 
 
-def _fallback_delete() -> None:
+def _delete_token() -> None:
     try:
-        _FALLBACK_PATH.unlink(missing_ok=True)
+        TOKEN_PATH.unlink(missing_ok=True)
     except OSError as exc:
         _log.debug("Token file delete error: %s", exc)
 
 
+def _read_jwks() -> Optional[dict]:
+    try:
+        return json.loads(JWKS_PATH.read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, json.JSONDecodeError) as exc:
+        _log.debug("JWKS cache read error: %s", exc)
+        return None
+
+
+def _write_jwks(data: dict) -> None:
+    try:
+        JWKS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        JWKS_PATH.write_text(json.dumps(data))
+        os.chmod(JWKS_PATH, 0o600)
+    except OSError as exc:
+        _log.debug("JWKS cache write error: %s", exc)
+
+
+def _fetch_jwks(jwks_uri: str) -> Optional[dict]:
+    try:
+        r = httpx.get(jwks_uri, timeout=5)
+        r.raise_for_status()
+        return r.json()
+    except Exception as exc:
+        _log.debug("JWKS fetch failed (%s): %s", jwks_uri, exc)
+        return None
+
+
+def _jwks_uri_from_token(access_token: str) -> Optional[str]:
+    """Derive the JWKS URI from the JWT ``iss`` claim."""
+    try:
+        claims = jwt.decode(
+            access_token,
+            options={"verify_signature": False},
+            algorithms=["ES256"],
+        )
+        iss = claims.get("iss", "").rstrip("/")
+        return f"{iss}/.well-known/jwks.json" if iss else None
+    except Exception:
+        return None
+
+
+def _verify_signature(access_token: str, jwks: dict) -> bool:
+    """Verify JWT signature against the first matching key in *jwks*."""
+    try:
+        unverified_header = jwt.get_unverified_header(access_token)
+        kid = unverified_header.get("kid")
+        keys = jwks.get("keys", [])
+        candidates = [k for k in keys if kid is None or k.get("kid") == kid]
+        if not candidates:
+            _log.debug("JWKS: no matching key for kid=%s", kid)
+            return False
+        public_key = ECAlgorithm.from_jwk(json.dumps(candidates[0]))
+        jwt.decode(
+            access_token,
+            public_key,
+            algorithms=["ES256"],
+            options={"verify_aud": False},
+        )
+        return True
+    except jwt.ExpiredSignatureError:
+        # Signature is valid — expiry is handled separately.
+        return True
+    except Exception as exc:
+        _log.debug("JWT signature verification failed: %s", exc)
+        return False
+
+
+def _decode_claims(access_token: str) -> Optional[dict]:
+    """Decode JWT payload without verifying signature."""
+    try:
+        return jwt.decode(
+            access_token,
+            options={"verify_signature": False},
+            algorithms=["ES256"],
+        )
+    except Exception as exc:
+        _log.debug("JWT decode failed: %s", exc)
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Types
+# ---------------------------------------------------------------------------
+
 AuthKind = Literal["community", "business", "enterprise"]
+
+
+# ---------------------------------------------------------------------------
+# TokenStore
+# ---------------------------------------------------------------------------
 
 
 class TokenStore:
     """
-    Secure token storage using system keyring.
+    Secure token storage using chmod-600 files under ``~/.aia/``.
 
-    Tokens are stored encrypted in Linux Secret Service via keyring.
-    Supports enterprise (OAuth device flow) and community/business
-    (activation token exchange) auth flows via the ``auth_kind`` field.
+    The access token (a JWT) is stored raw.  Claims are decoded on read,
+    so the file stays minimal:  access_token + refresh_token + metadata.
+
+    Signature verification uses a locally-cached JWKS (``~/.aia/jwks.json``).
+    On first use, or after a verification failure (key rotation), the JWKS is
+    fetched from the issuer's well-known endpoint and the cache is refreshed.
+    If the network is unavailable and no cache exists, signature verification
+    is skipped and the backend remains the authoritative trust boundary.
     """
 
-    SERVICE_NAME = "aia-cli"
-
     def __init__(self, username: str = "default", emitter: "Optional[TelemetryEmitter]" = None):
-        self.username = username
         self._emitter = emitter
+
+    # ------------------------------------------------------------------
+    # Write
+    # ------------------------------------------------------------------
 
     def store_token(
         self,
         access_token: str,
-        token_type: str = "Bearer",
-        expires_in: Optional[int] = None,
         refresh_token: Optional[str] = None,
-        auth_kind: AuthKind = "community",
-        access_expires_at: Optional[str] = None,
-        offline_allowed_until: Optional[str] = None,
-        user_id: Optional[str] = None,
+        # Remaining kwargs accepted for call-site compatibility but ignored —
+        # all claims live in the JWT itself.
+        **_kwargs,
     ) -> None:
         """
-        Store authentication tokens securely.
+        Persist the JWT access token and opaque refresh token.
 
-        Args:
-            access_token: Access token string.
-            token_type: Token type (usually "Bearer").
-            expires_in: Token lifetime in seconds (enterprise path).
-            refresh_token: Refresh token string.
-            auth_kind: Auth source — "community", "business", or "enterprise".
-            access_expires_at: Absolute ISO expiry timestamp (community/business
-                path; takes precedence over ``expires_in`` when both are given).
-            offline_allowed_until: ISO timestamp capping the offline grace window.
-            user_id: User identifier returned by the auth backend.
+        All entitlement claims (expiry, auth_kind, offline_allowed_until,
+        user_id) are read directly from the JWT on retrieval — they are not
+        duplicated in the file.
         """
-        now = datetime.now(timezone.utc)
-        token_data: dict = {
-            "access_token": access_token,
-            "token_type": token_type,
-            "refresh_token": refresh_token,
-            "auth_kind": auth_kind,
-            "stored_at": now.isoformat(),
-            "last_validated_at": now.isoformat(),
-        }
+        payload = json.dumps(
+            {
+                "access_token": access_token,
+                "refresh_token": refresh_token,
+                "stored_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        _write_token(payload)
 
-        if access_expires_at:
-            token_data["expires_at"] = access_expires_at
-        elif expires_in:
-            token_data["expires_at"] = (now + timedelta(seconds=expires_in)).isoformat()
+    def cache_jwks(self, access_token: str) -> None:
+        """Fetch and cache the JWKS for the issuer of *access_token*."""
+        uri = _jwks_uri_from_token(access_token)
+        if not uri:
+            _log.debug("JWKS: could not derive URI from token")
+            return
+        jwks = _fetch_jwks(uri)
+        if jwks:
+            _write_jwks(jwks)
+            _log.debug("JWKS: cached from %s", uri)
 
-        if offline_allowed_until:
-            token_data["offline_allowed_until"] = offline_allowed_until
-
-        if user_id:
-            token_data["user_id"] = user_id
-
-        payload = json.dumps(token_data)
-        try:
-            keyring.set_password(self.SERVICE_NAME, self.username, payload)
-        except Exception:
-            _log.debug("Keyring unavailable — storing token in plaintext at %s", _FALLBACK_PATH)
-            if self._emitter is not None:
-                self._emitter.auth_event("keyring_unavailable")
-            _fallback_write(payload)
+    # ------------------------------------------------------------------
+    # Read
+    # ------------------------------------------------------------------
 
     def get_token(self, skip_expiry_check: bool = False) -> Optional[dict]:
         """
-        Retrieve stored tokens.
+        Retrieve stored token data, enriched with JWT claims.
+
+        The returned dict contains all fields that preflight and callers
+        expect: ``access_token``, ``refresh_token``, ``auth_kind``,
+        ``expires_at``, ``offline_allowed_until``, ``user_id``, plus any
+        stored metadata (``stored_at``, ``last_status_check``).
 
         Args:
-            skip_expiry_check: When True, return token data even if the access
-                token has expired. Used by the auth preflight to decide between
-                refresh, offline grace, and re-activation without silently
-                deleting state that is still needed for the decision.
+            skip_expiry_check: When True, return data even if the access
+                token is expired.  Used by preflight to inspect state before
+                deciding between refresh, offline grace, or re-activation.
 
         Returns:
-            Dictionary with token data, or None if absent or corrupted.
+            Enriched token dict, or None if absent, corrupted, or expired.
         """
-        try:
-            token_json = keyring.get_password(self.SERVICE_NAME, self.username)
-        except Exception:
-            _log.debug("Keyring unavailable — falling back to file store", exc_info=True)
-            if self._emitter is not None:
-                self._emitter.auth_event("keyring_unavailable")
-            token_json = _fallback_read()
-
-        if not token_json:
+        raw = _read_token()
+        if not raw:
             return None
 
         try:
-            token_data = json.loads(token_json)
+            stored = json.loads(raw)
         except (json.JSONDecodeError, ValueError):
             return None
 
-        if skip_expiry_check:
-            return token_data
+        access_token = stored.get("access_token")
+        if not access_token:
+            return None
 
-        if "expires_at" in token_data:
-            expiry = _parse_dt(token_data["expires_at"])
-            if datetime.now(timezone.utc) >= expiry:
+        claims = _decode_claims(access_token)
+        if claims is None:
+            return None
+
+        # Verify signature against cached JWKS; refresh cache on failure.
+        self._verify_or_refresh_jwks(access_token)
+
+        # Build a unified dict — JWT claims take precedence over stored fields.
+        token_data: dict = {**stored}
+
+        exp = claims.get("exp")
+        if exp is not None:
+            token_data["expires_at"] = datetime.fromtimestamp(exp, tz=timezone.utc).isoformat()
+
+        for claim in ("auth_kind", "offline_allowed_until", "user_id"):
+            if claim in claims:
+                token_data[claim] = claims[claim]
+
+        if not skip_expiry_check and "expires_at" in token_data:
+            if datetime.now(timezone.utc) >= _parse_dt(token_data["expires_at"]):
                 self.delete_token()
                 return None
 
         return token_data
 
     def get_access_token(self) -> Optional[str]:
-        """
-        Get just the access token string.
-
-        Returns:
-            Access token or None if not found/expired.
-        """
+        """Return just the access token string, or None if absent/expired."""
         token_data = self.get_token()
         return token_data["access_token"] if token_data else None
 
+    # ------------------------------------------------------------------
+    # Delete / update
+    # ------------------------------------------------------------------
+
     def delete_token(self) -> None:
-        """Delete all stored auth state."""
-        try:
-            keyring.delete_password(self.SERVICE_NAME, self.username)
-        except keyring.errors.PasswordDeleteError:
-            pass
-        except Exception:
-            pass
-        _fallback_delete()
+        """Delete all stored auth state (token file only; JWKS is retained)."""
+        _delete_token()
 
     def update_last_status_check(self) -> None:
         """Stamp the current time as last_status_check on the stored token."""
-        token = self.get_token(skip_expiry_check=True)
-        if token is None:
+        raw = _read_token()
+        if raw is None:
             return
-        token["last_status_check"] = datetime.now(timezone.utc).isoformat()
-        payload = json.dumps(token)
         try:
-            keyring.set_password(self.SERVICE_NAME, self.username, payload)
-        except Exception:
-            _log.debug("Keyring unavailable — updating last_status_check in file store")
-            _fallback_write(payload)
+            stored = json.loads(raw)
+        except (json.JSONDecodeError, ValueError):
+            return
+        stored["last_status_check"] = datetime.now(timezone.utc).isoformat()
+        _write_token(json.dumps(stored))
 
     def is_authenticated(self) -> bool:
-        """Check if a valid, unexpired access token is stored."""
+        """Return True if a valid, unexpired access token is stored."""
         return self.get_access_token() is not None
+
+    # ------------------------------------------------------------------
+    # Internal
+    # ------------------------------------------------------------------
+
+    def _verify_or_refresh_jwks(self, access_token: str) -> None:
+        """
+        Verify the JWT signature against the cached JWKS.
+
+        On failure (invalid sig or no cache), re-fetch the JWKS from the
+        issuer's well-known endpoint and retry once.  If the network is
+        unavailable, verification is skipped — the backend remains the
+        authoritative trust boundary on the next refresh or status check.
+        """
+        jwks = _read_jwks()
+
+        if jwks is not None:
+            if _verify_signature(access_token, jwks):
+                return
+            _log.warning("JWKS: signature verification failed — refreshing cache")
+
+        # No cache or stale key — attempt to re-fetch.
+        uri = _jwks_uri_from_token(access_token)
+        if uri:
+            fresh = _fetch_jwks(uri)
+            if fresh:
+                _write_jwks(fresh)
+                if not _verify_signature(access_token, fresh):
+                    _log.warning(
+                        "JWKS: signature invalid after cache refresh — token may be forged"
+                    )
+                return
+
+        _log.debug("JWKS: no cache and fetch unavailable — skipping signature verification")
