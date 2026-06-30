@@ -12,15 +12,13 @@ For tests and local development, use MockAuthClient from
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 import httpx
 
 from aia.log import get_logger
 
 _log = get_logger("auth.auth_client")
-
-AuthKind = Literal["community", "business", "enterprise"]
 
 OFFLINE_GRACE_DAYS = 14
 STATUS_CHECK_INTERVAL_HOURS = 24
@@ -55,7 +53,7 @@ class ActivationResult:
     access_expires_at: datetime
     offline_allowed_until: datetime
     user_id: str
-    auth_kind: AuthKind
+    auth_kind: str
 
 
 @dataclass
@@ -65,14 +63,14 @@ class RefreshResult:
     access_expires_at: datetime
     offline_allowed_until: datetime
     user_id: str
-    auth_kind: AuthKind
+    auth_kind: str
 
 
 @dataclass
 class AccountStatus:
     is_active: bool
     is_revoked: bool
-    auth_kind: AuthKind
+    auth_kind: str
 
 
 # ---------------------------------------------------------------------------

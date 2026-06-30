@@ -6,7 +6,7 @@
 import json
 import os
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Literal, Optional
+from typing import TYPE_CHECKING, Optional
 
 import httpx
 import jwt
@@ -147,13 +147,6 @@ def _decode_claims(access_token: str) -> Optional[dict]:
     except Exception as exc:
         _log.debug("JWT decode failed: %s", exc)
         return None
-
-
-# ---------------------------------------------------------------------------
-# Types
-# ---------------------------------------------------------------------------
-
-AuthKind = Literal["community", "business", "enterprise"]
 
 
 # ---------------------------------------------------------------------------

@@ -47,7 +47,7 @@ def run_preflight(
         _run_activation_flow(console, tui, store, app_cfg.signup_url, app_cfg.auth_base_url)
         return
 
-    auth_kind = token.get("auth_kind", "community")
+    auth_kind = token.get("auth_kind", "unknown")
 
     # Fast path — access token is still valid.
     expires_at = token.get("expires_at")
@@ -125,7 +125,7 @@ def _run_status_check(store: "TokenStore", token: dict, tui, app_cfg: "AppConfig
     Revoked accounts have their token deleted and are exited immediately.
     """
     access_token = token.get("access_token", "")
-    auth_kind = token.get("auth_kind", "community")
+    auth_kind = token.get("auth_kind", "unknown")
     client = get_auth_client(app_cfg.auth_base_url)
     try:
         status = client.status(access_token)
@@ -174,7 +174,7 @@ def _check_offline_window(token: dict, tui, signup_url: str) -> None:
         except ValueError:
             _log.debug("auth: unparseable offline_allowed_until")
 
-    auth_kind = token.get("auth_kind", "community")
+    auth_kind = token.get("auth_kind", "unknown")
     _log.error("auth: offline grace window expired (auth_kind=%s)", auth_kind)
     _show_reauth_message(tui, auth_kind, signup_url, reason="offline grace period has expired")
     raise typer.Exit(1)
@@ -183,16 +183,10 @@ def _check_offline_window(token: dict, tui, signup_url: str) -> None:
 def _show_reauth_message(
     tui, auth_kind: str, signup_url: str, reason: str = "session has expired"
 ) -> None:
-    if auth_kind == "enterprise":
-        tui.show_error(
-            f"Authentication required ({reason})",
-            "Run `aia login` to re-authenticate.",
-        )
-    else:
-        tui.show_error(
-            f"Authentication required ({reason})",
-            f"Visit {signup_url} to reactivate your account.",
-        )
+    tui.show_error(
+        f"Authentication required ({reason})",
+        f"Visit {signup_url} to reactivate your account.",
+    )
 
 
 def _run_activation_flow(

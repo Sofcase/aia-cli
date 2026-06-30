@@ -59,11 +59,9 @@ async def login_async(app_cfg):
         token_store = TokenStore(emitter=emitter)
         token_store.store_token(
             access_token=token_response.access_token,
-            token_type=token_response.token_type,
-            expires_in=token_response.expires_in,
             refresh_token=token_response.refresh_token,
-            auth_kind="enterprise",
         )
+        token_store.cache_jwks(token_response.access_token)
 
         tui.show_success("Successfully authenticated!")
 

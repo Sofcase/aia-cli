@@ -467,7 +467,7 @@ def test_preflight_revocation_clears_token_and_blocks():
     tui.show_error.assert_called_once()
 
 
-def test_preflight_enterprise_expired_shows_login_message():
+def test_preflight_expired_no_refresh_token_shows_error():
     from aia.auth.preflight import run_preflight
     from rich.console import Console
     import datetime as dt
@@ -491,8 +491,7 @@ def test_preflight_enterprise_expired_shows_login_message():
     ):
         run_preflight(Console(), tui, _FAKE_APP_CFG)
 
-    error_call = tui.show_error.call_args
-    assert "aia login" in error_call.args[1]
+    tui.show_error.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -505,7 +504,7 @@ def _valid_token_status_due(**extra):
     import datetime as dt
 
     future = (dt.datetime.utcnow() + dt.timedelta(hours=1)).isoformat()
-    return {"access_token": "tok", "expires_at": future, "auth_kind": "community", **extra}
+    return {"access_token": "tok", "expires_at": future, **extra}
 
 
 def test_status_check_passes_active_account_and_updates_timestamp():
