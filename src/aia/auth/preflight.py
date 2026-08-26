@@ -70,10 +70,6 @@ def run_preflight(
             store.store_token(
                 access_token=result.access_token,
                 refresh_token=result.refresh_token,
-                auth_kind=result.auth_kind,
-                access_expires_at=result.access_expires_at.isoformat(),
-                offline_allowed_until=result.offline_allowed_until.isoformat(),
-                user_id=result.user_id,
             )
             store.cache_jwks(result.access_token)
             _log.debug("auth: token refreshed (auth_kind=%s)", result.auth_kind)
@@ -226,10 +222,6 @@ def _run_activation_flow(
     store.store_token(
         access_token=result.access_token,
         refresh_token=result.refresh_token,
-        auth_kind=result.auth_kind,
-        access_expires_at=result.access_expires_at.isoformat(),
-        offline_allowed_until=result.offline_allowed_until.isoformat(),
-        user_id=result.user_id,
     )
     store.cache_jwks(result.access_token)
     _log.debug(

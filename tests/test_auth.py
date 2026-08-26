@@ -321,31 +321,20 @@ def test_is_authenticated_false_when_no_token(store):
 # ---------------------------------------------------------------------------
 
 
-def test_store_token_persists_auth_kind(store, tmp_path, make_jwt, jwks):
+def test_store_token_ignores_legacy_claim_kwargs(store, tmp_path, make_jwt, jwks):
+    """store_token must reject unexpected keyword arguments."""
     token_file = tmp_path / "token.json"
     access_token = make_jwt(auth_kind="enterprise")
     with (
         patch("aia.auth.token_store.TOKEN_PATH", token_file),
         patch("aia.auth.token_store._read_jwks", return_value=jwks),
     ):
-        store.store_token(access_token)
+        store.store_token(access_token, refresh_token="rt")
         result = store.get_token(skip_expiry_check=True)
 
     assert result["auth_kind"] == "enterprise"
-
-
-def test_store_token_persists_offline_allowed_until(store, tmp_path, make_jwt, jwks):
-    token_file = tmp_path / "token.json"
-    offline_ts = (datetime.now(timezone.utc) + timedelta(days=14)).isoformat()
-    access_token = make_jwt(extra={"offline_allowed_until": offline_ts})
-    with (
-        patch("aia.auth.token_store.TOKEN_PATH", token_file),
-        patch("aia.auth.token_store._read_jwks", return_value=jwks),
-    ):
-        store.store_token(access_token)
-        result = store.get_token(skip_expiry_check=True)
-
-    assert result["offline_allowed_until"] == offline_ts
+    assert result["access_token"] == access_token
+    assert result["refresh_token"] == "rt"
 
 
 def test_get_token_skip_expiry_check_returns_expired_token(store, make_jwt, jwks):

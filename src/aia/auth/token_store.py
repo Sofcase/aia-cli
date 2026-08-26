@@ -179,12 +179,8 @@ class TokenStore:
         self,
         access_token: str,
         refresh_token: Optional[str] = None,
-        # Remaining kwargs accepted for call-site compatibility but ignored —
-        # all claims live in the JWT itself.
-        **_kwargs,
     ) -> None:
-        """
-        Persist the JWT access token and opaque refresh token.
+        """Persist the JWT access token and opaque refresh token.
 
         All entitlement claims (expiry, auth_kind, offline_allowed_until,
         user_id) are read directly from the JWT on retrieval — they are not
