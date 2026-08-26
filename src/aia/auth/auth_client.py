@@ -161,6 +161,9 @@ class RealAuthClient:
         except (httpx.ConnectError, httpx.TimeoutException) as exc:
             raise NetworkError("Cannot reach auth backend") from exc
 
+        if r.status_code == 401:
+            detail = r.json().get("message", "Token revoked or expired")
+            raise RevocationError(detail)
         r.raise_for_status()
         data = r.json()
         return AccountStatus(

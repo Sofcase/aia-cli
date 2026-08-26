@@ -559,6 +559,31 @@ def test_status_check_revoked_account_deletes_token_and_blocks():
     tui.show_error.assert_called_once()
 
 
+def test_status_check_401_deletes_token_and_blocks():
+    from aia.auth.preflight import run_preflight
+    from aia.auth.auth_client import RevocationError
+    from rich.console import Console
+    import typer
+
+    token = _valid_token_status_due()
+    mock_store = MagicMock()
+    mock_store.get_token.return_value = token
+    mock_client = MagicMock()
+    mock_client.status.side_effect = RevocationError("Token revoked")
+
+    tui = MagicMock()
+    with (
+        patch("aia.auth.preflight.TokenStore", return_value=mock_store),
+        patch("aia.auth.preflight.get_auth_client", return_value=mock_client),
+        pytest.raises(typer.Exit) as exc_info,
+    ):
+        run_preflight(Console(), tui, _FAKE_APP_CFG)
+
+    assert exc_info.value.exit_code == 1
+    mock_store.delete_token.assert_called_once()
+    tui.show_error.assert_called_once()
+
+
 def test_status_check_network_error_within_offline_window_proceeds():
     from aia.auth.preflight import run_preflight
     from rich.console import Console

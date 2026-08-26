@@ -125,6 +125,14 @@ def _run_status_check(store: "TokenStore", token: dict, tui, app_cfg: "AppConfig
     client = get_auth_client(app_cfg.auth_base_url)
     try:
         status = client.status(access_token)
+    except RevocationError:
+        _log.error("auth: token revoked by backend (auth_kind=%s)", auth_kind)
+        store.delete_token()
+        tui.show_error(
+            "Account revoked",
+            "Your account access has been revoked. Contact support for assistance.",
+        )
+        raise typer.Exit(1)
     except NetworkError:
         if token.get("offline_allowed_until"):
             _log.warning("auth: status check failed — backend unreachable, checking offline window")

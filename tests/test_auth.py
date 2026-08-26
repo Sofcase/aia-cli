@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, generate_pri
 from jwt.algorithms import ECAlgorithm
 
 from aia.auth.auth_client import (
+    RevocationError,
     get_auth_client,
 )
 from aia.ee.auth.device_flow import DeviceCodeResponse, DeviceFlowAuth, TokenResponse
@@ -377,6 +378,53 @@ def test_expires_at_comes_from_jwt_exp_claim(store, tmp_path, make_jwt, jwks):
         result = store.get_token(skip_expiry_check=True)
 
     assert result["expires_at"] == expected_expires_at
+
+
+# ---------------------------------------------------------------------------
+# RealAuthClient.status
+# ---------------------------------------------------------------------------
+
+
+def test_status_raises_revocation_error_on_401():
+    client = get_auth_client("https://api.aia.example.com")
+    response = MagicMock()
+    response.status_code = 401
+    response.json.return_value = {"message": "Token has been revoked"}
+
+    with (
+        patch("aia.auth.auth_client.httpx.get", return_value=response),
+        pytest.raises(RevocationError),
+    ):
+        client.status("access-token")
+
+
+def test_status_uses_default_message_when_401_body_missing_message():
+    client = get_auth_client("https://api.aia.example.com")
+    response = MagicMock()
+    response.status_code = 401
+    response.json.return_value = {}
+
+    with patch("aia.auth.auth_client.httpx.get", return_value=response):
+        with pytest.raises(RevocationError, match="Token revoked or expired"):
+            client.status("access-token")
+
+
+def test_status_returns_account_status_on_success():
+    client = get_auth_client("https://api.aia.example.com")
+    response = MagicMock()
+    response.status_code = 200
+    response.json.return_value = {
+        "is_active": True,
+        "is_revoked": False,
+        "auth_kind": "enterprise",
+    }
+
+    with patch("aia.auth.auth_client.httpx.get", return_value=response):
+        status = client.status("access-token")
+
+    assert status.is_active is True
+    assert status.is_revoked is False
+    assert status.auth_kind == "enterprise"
 
 
 # ---------------------------------------------------------------------------
