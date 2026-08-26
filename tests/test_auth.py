@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, generate_pri
 from jwt.algorithms import ECAlgorithm
 
 from aia.auth.auth_client import (
+    ActivationError,
     RevocationError,
     get_auth_client,
 )
@@ -425,6 +426,39 @@ def test_status_returns_account_status_on_success():
     assert status.is_active is True
     assert status.is_revoked is False
     assert status.auth_kind == "enterprise"
+
+
+def test_status_uses_default_message_when_401_body_is_not_json():
+    client = get_auth_client("https://api.aia.example.com")
+    response = MagicMock()
+    response.status_code = 401
+    response.json.side_effect = json.JSONDecodeError("msg", "", 0)
+
+    with patch("aia.auth.auth_client.httpx.get", return_value=response):
+        with pytest.raises(RevocationError, match="Token revoked or expired"):
+            client.status("access-token")
+
+
+def test_activate_uses_default_message_on_non_json_error_body():
+    client = get_auth_client("https://api.aia.example.com")
+    response = MagicMock()
+    response.status_code = 422
+    response.json.side_effect = json.JSONDecodeError("msg", "", 0)
+
+    with patch("aia.auth.auth_client.httpx.post", return_value=response):
+        with pytest.raises(ActivationError, match="Invalid or expired activation token"):
+            client.activate("some-token")
+
+
+def test_refresh_uses_default_message_on_non_json_error_body():
+    client = get_auth_client("https://api.aia.example.com")
+    response = MagicMock()
+    response.status_code = 401
+    response.json.side_effect = json.JSONDecodeError("msg", "", 0)
+
+    with patch("aia.auth.auth_client.httpx.post", return_value=response):
+        with pytest.raises(RevocationError, match="Token revoked or expired"):
+            client.refresh("refresh-token")
 
 
 # ---------------------------------------------------------------------------

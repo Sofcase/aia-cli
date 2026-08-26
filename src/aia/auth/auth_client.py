@@ -10,6 +10,7 @@ For tests and local development, use MockAuthClient from
 ``aia.auth._mock_client`` directly — wire it in via dependency injection.
 """
 
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, runtime_checkable
@@ -86,6 +87,19 @@ class AuthClient(Protocol):
 
 
 # ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _error_message(response: httpx.Response, default: str) -> str:
+    """Return the server's ``message`` field, or *default* if body is not JSON."""
+    try:
+        return response.json().get("message", default)
+    except (json.JSONDecodeError, ValueError):
+        return default
+
+
+# ---------------------------------------------------------------------------
 # Real HTTP client (used against the live AIA backend)
 # ---------------------------------------------------------------------------
 
@@ -107,7 +121,7 @@ class RealAuthClient:
             raise NetworkError("Cannot reach auth backend") from exc
 
         if r.status_code in (401, 422):
-            detail = r.json().get("message", "Invalid or expired activation token")
+            detail = _error_message(r, "Invalid or expired activation token")
             raise ActivationError(detail)
         try:
             r.raise_for_status()
@@ -137,7 +151,7 @@ class RealAuthClient:
             raise NetworkError("Cannot reach auth backend") from exc
 
         if r.status_code == 401:
-            detail = r.json().get("message", "Token revoked or expired")
+            detail = _error_message(r, "Token revoked or expired")
             raise RevocationError(detail)
         r.raise_for_status()
 
@@ -162,7 +176,7 @@ class RealAuthClient:
             raise NetworkError("Cannot reach auth backend") from exc
 
         if r.status_code == 401:
-            detail = r.json().get("message", "Token revoked or expired")
+            detail = _error_message(r, "Token revoked or expired")
             raise RevocationError(detail)
         r.raise_for_status()
         data = r.json()
