@@ -109,7 +109,12 @@ class RealAuthClient:
         if r.status_code in (401, 422):
             detail = r.json().get("message", "Invalid or expired activation token")
             raise ActivationError(detail)
-        r.raise_for_status()
+        try:
+            r.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise ActivationError(
+                f"Unexpected server response: {exc.response.status_code}"
+            ) from exc
 
         data = r.json()
         return ActivationResult(
