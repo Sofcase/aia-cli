@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aia-cli"
-version = "0.4.290"
+version = "0.4.291"
 description = "Intelligent AI Agent CLI"
 readme = "README.md"
 requires-python = ">=3.11"

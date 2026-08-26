@@ -2,8 +2,7 @@
 # Licensed under the terms of the LICENSE file in the project root.
 
 import sys
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 import typer
 from rich.console import Console
@@ -11,10 +10,10 @@ from rich.panel import Panel
 from rich.text import Text
 
 from aia.auth.auth_client import (
+    STATUS_CHECK_INTERVAL_HOURS,
     ActivationError,
     NetworkError,
     RevocationError,
-    STATUS_CHECK_INTERVAL_HOURS,
     get_auth_client,
 )
 from aia.auth.token_store import TokenStore, _parse_dt
@@ -31,7 +30,7 @@ _log = get_logger("auth.preflight")
 
 
 def run_preflight(
-    console: Console, tui, app_cfg: AppConfig, emitter: "Optional[TelemetryEmitter]" = None
+    console: Console, tui, app_cfg: AppConfig, emitter: "TelemetryEmitter | None" = None
 ) -> None:
     """
     Enforce authentication before any protected CLI command.
@@ -53,7 +52,7 @@ def run_preflight(
     expires_at = token.get("expires_at")
     if expires_at:
         try:
-            if datetime.now(timezone.utc) < _parse_dt(expires_at):
+            if datetime.now(UTC) < _parse_dt(expires_at):
                 _log.debug("auth: valid access token (auth_kind=%s)", auth_kind)
                 if _status_check_due(token):
                     _run_status_check(store, token, tui, app_cfg)
@@ -107,7 +106,7 @@ def _status_check_due(token: dict) -> bool:
         return True
     try:
         threshold = _parse_dt(last_check) + timedelta(hours=STATUS_CHECK_INTERVAL_HOURS)
-        return datetime.now(timezone.utc) >= threshold
+        return datetime.now(UTC) >= threshold
     except ValueError:
         return True
 
@@ -164,7 +163,7 @@ def _check_offline_window(token: dict, tui, signup_url: str) -> None:
     if offline_until:
         try:
             offline_expiry = _parse_dt(offline_until)
-            if datetime.now(timezone.utc) < offline_expiry:
+            if datetime.now(UTC) < offline_expiry:
                 _log.warning(
                     "auth: running offline, grace window valid until %s",
                     offline_expiry.strftime("%Y-%m-%d"),

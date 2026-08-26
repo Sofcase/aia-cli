@@ -5,8 +5,8 @@
 
 import json
 import os
-from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Optional
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import httpx
 import jwt
@@ -36,11 +36,11 @@ def _parse_dt(value: str) -> datetime:
     """Parse an ISO timestamp; ensure it is timezone-aware (UTC if naive)."""
     dt = datetime.fromisoformat(value)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
-def _read_token() -> Optional[str]:
+def _read_token() -> str | None:
     try:
         return TOKEN_PATH.read_text()
     except FileNotFoundError:
@@ -67,7 +67,7 @@ def _delete_token() -> None:
         _log.debug("Token file delete error: %s", exc)
 
 
-def _read_jwks() -> Optional[dict]:
+def _read_jwks() -> dict | None:
     try:
         return json.loads(JWKS_PATH.read_text())
     except FileNotFoundError:
@@ -86,17 +86,17 @@ def _write_jwks(data: dict) -> None:
         _log.debug("JWKS cache write error: %s", exc)
 
 
-def _fetch_jwks(jwks_uri: str) -> Optional[dict]:
+def _fetch_jwks(jwks_uri: str) -> dict | None:
     try:
         r = httpx.get(jwks_uri, timeout=5)
         r.raise_for_status()
         return r.json()
-    except Exception as exc:
+    except (httpx.HTTPError, OSError, ValueError) as exc:
         _log.debug("JWKS fetch failed (%s): %s", jwks_uri, exc)
         return None
 
 
-def _jwks_uri_from_token(access_token: str) -> Optional[str]:
+def _jwks_uri_from_token(access_token: str) -> str | None:
     """Derive the JWKS URI from the JWT ``iss`` claim."""
     try:
         claims = jwt.decode(
@@ -104,10 +104,10 @@ def _jwks_uri_from_token(access_token: str) -> Optional[str]:
             options={"verify_signature": False},
             algorithms=["ES256"],
         )
-        iss = claims.get("iss", "").rstrip("/")
-        return f"{iss}/.well-known/jwks.json" if iss else None
-    except Exception:
+    except jwt.InvalidTokenError:
         return None
+    iss = claims.get("iss", "").rstrip("/")
+    return f"{iss}/.well-known/jwks.json" if iss else None
 
 
 def _verify_signature(access_token: str, jwks: dict) -> bool:
@@ -131,12 +131,12 @@ def _verify_signature(access_token: str, jwks: dict) -> bool:
     except jwt.ExpiredSignatureError:
         # Signature is valid — expiry is handled separately.
         return True
-    except Exception as exc:
+    except jwt.InvalidTokenError as exc:
         _log.debug("JWT signature verification failed: %s", exc)
         return False
 
 
-def _decode_claims(access_token: str) -> Optional[dict]:
+def _decode_claims(access_token: str) -> dict | None:
     """Decode JWT payload without verifying signature."""
     try:
         return jwt.decode(
@@ -144,7 +144,7 @@ def _decode_claims(access_token: str) -> Optional[dict]:
             options={"verify_signature": False},
             algorithms=["ES256"],
         )
-    except Exception as exc:
+    except jwt.InvalidTokenError as exc:
         _log.debug("JWT decode failed: %s", exc)
         return None
 
@@ -168,7 +168,7 @@ class TokenStore:
     is skipped and the backend remains the authoritative trust boundary.
     """
 
-    def __init__(self, username: str = "default", emitter: "Optional[TelemetryEmitter]" = None):
+    def __init__(self, username: str = "default", emitter: "TelemetryEmitter | None" = None):
         self._emitter = emitter
 
     # ------------------------------------------------------------------
@@ -178,7 +178,7 @@ class TokenStore:
     def store_token(
         self,
         access_token: str,
-        refresh_token: Optional[str] = None,
+        refresh_token: str | None = None,
     ) -> None:
         """Persist the JWT access token and opaque refresh token.
 
@@ -190,7 +190,7 @@ class TokenStore:
             {
                 "access_token": access_token,
                 "refresh_token": refresh_token,
-                "stored_at": datetime.now(timezone.utc).isoformat(),
+                "stored_at": datetime.now(UTC).isoformat(),
             }
         )
         _write_token(payload)
@@ -210,7 +210,7 @@ class TokenStore:
     # Read
     # ------------------------------------------------------------------
 
-    def get_token(self, skip_expiry_check: bool = False) -> Optional[dict]:
+    def get_token(self, skip_expiry_check: bool = False) -> dict | None:
         """
         Retrieve stored token data, enriched with JWT claims.
 
@@ -252,20 +252,23 @@ class TokenStore:
 
         exp = claims.get("exp")
         if exp is not None:
-            token_data["expires_at"] = datetime.fromtimestamp(exp, tz=timezone.utc).isoformat()
+            token_data["expires_at"] = datetime.fromtimestamp(exp, tz=UTC).isoformat()
 
         for claim in ("auth_kind", "offline_allowed_until", "user_id"):
             if claim in claims:
                 token_data[claim] = claims[claim]
 
-        if not skip_expiry_check and "expires_at" in token_data:
-            if datetime.now(timezone.utc) >= _parse_dt(token_data["expires_at"]):
-                self.delete_token()
-                return None
+        if (
+            not skip_expiry_check
+            and "expires_at" in token_data
+            and datetime.now(UTC) >= _parse_dt(token_data["expires_at"])
+        ):
+            self.delete_token()
+            return None
 
         return token_data
 
-    def get_access_token(self) -> Optional[str]:
+    def get_access_token(self) -> str | None:
         """Return just the access token string, or None if absent/expired."""
         token_data = self.get_token()
         return token_data["access_token"] if token_data else None
@@ -287,7 +290,7 @@ class TokenStore:
             stored = json.loads(raw)
         except (json.JSONDecodeError, ValueError):
             return
-        stored["last_status_check"] = datetime.now(timezone.utc).isoformat()
+        stored["last_status_check"] = datetime.now(UTC).isoformat()
         _write_token(json.dumps(stored))
 
     def is_authenticated(self) -> bool:

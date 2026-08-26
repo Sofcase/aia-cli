@@ -3,11 +3,11 @@
 
 import json
 import time
-import pytest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import jwt as pyjwt
+import pytest
 from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, generate_private_key
 from jwt.algorithms import ECAlgorithm
 
@@ -16,8 +16,8 @@ from aia.auth.auth_client import (
     RevocationError,
     get_auth_client,
 )
+from aia.auth.token_store import TokenStore
 from aia.ee.auth.device_flow import DeviceCodeResponse, DeviceFlowAuth, TokenResponse
-from aia.auth.token_store import TokenStore, _read_token, _write_token, _delete_token, _decode_claims
 
 pytestmark = pytest.mark.anyio
 
@@ -81,7 +81,7 @@ def make_jwt(ec_key):
             "jti": "test-jti",
             "auth_kind": auth_kind,
             "offline_allowed_until": (
-                datetime.now(timezone.utc) + timedelta(days=14)
+                datetime.now(UTC) + timedelta(days=14)
             ).isoformat(),
         }
         if extra:
@@ -179,9 +179,9 @@ async def test_poll_for_token_timeout_raises(auth):
     with (
         patch("aia.ee.auth.device_flow.httpx.AsyncClient", return_value=mock_client),
         patch("aia.ee.auth.device_flow.time.time", side_effect=[0.0, 1.0]),
+        pytest.raises(TimeoutError),
     ):
-        with pytest.raises(TimeoutError):
-            await auth.poll_for_token("dev-code", interval=5, timeout=0)
+        await auth.poll_for_token("dev-code", interval=5, timeout=0)
 
 
 @pytest.mark.anyio
@@ -370,7 +370,7 @@ def test_expires_at_comes_from_jwt_exp_claim(store, tmp_path, make_jwt, jwks):
     now = int(time.time())
     exp = now + 7200  # 2 hours from now
     access_token = make_jwt(extra={"exp": exp})
-    expected_expires_at = datetime.fromtimestamp(exp, tz=timezone.utc).isoformat()
+    expected_expires_at = datetime.fromtimestamp(exp, tz=UTC).isoformat()
     with (
         patch("aia.auth.token_store.TOKEN_PATH", token_file),
         patch("aia.auth.token_store._read_jwks", return_value=jwks),
@@ -405,9 +405,11 @@ def test_status_uses_default_message_when_401_body_missing_message():
     response.status_code = 401
     response.json.return_value = {}
 
-    with patch("aia.auth.auth_client.httpx.get", return_value=response):
-        with pytest.raises(RevocationError, match="Token revoked or expired"):
-            client.status("access-token")
+    with (
+        patch("aia.auth.auth_client.httpx.get", return_value=response),
+        pytest.raises(RevocationError, match="Token revoked or expired"),
+    ):
+        client.status("access-token")
 
 
 def test_status_returns_account_status_on_success():
@@ -434,9 +436,11 @@ def test_status_uses_default_message_when_401_body_is_not_json():
     response.status_code = 401
     response.json.side_effect = json.JSONDecodeError("msg", "", 0)
 
-    with patch("aia.auth.auth_client.httpx.get", return_value=response):
-        with pytest.raises(RevocationError, match="Token revoked or expired"):
-            client.status("access-token")
+    with (
+        patch("aia.auth.auth_client.httpx.get", return_value=response),
+        pytest.raises(RevocationError, match="Token revoked or expired"),
+    ):
+        client.status("access-token")
 
 
 def test_activate_uses_default_message_on_non_json_error_body():
@@ -445,9 +449,11 @@ def test_activate_uses_default_message_on_non_json_error_body():
     response.status_code = 422
     response.json.side_effect = json.JSONDecodeError("msg", "", 0)
 
-    with patch("aia.auth.auth_client.httpx.post", return_value=response):
-        with pytest.raises(ActivationError, match="Invalid or expired activation token"):
-            client.activate("some-token")
+    with (
+        patch("aia.auth.auth_client.httpx.post", return_value=response),
+        pytest.raises(ActivationError, match="Invalid or expired activation token"),
+    ):
+        client.activate("some-token")
 
 
 def test_refresh_uses_default_message_on_non_json_error_body():
@@ -456,9 +462,11 @@ def test_refresh_uses_default_message_on_non_json_error_body():
     response.status_code = 401
     response.json.side_effect = json.JSONDecodeError("msg", "", 0)
 
-    with patch("aia.auth.auth_client.httpx.post", return_value=response):
-        with pytest.raises(RevocationError, match="Token revoked or expired"):
-            client.refresh("refresh-token")
+    with (
+        patch("aia.auth.auth_client.httpx.post", return_value=response),
+        pytest.raises(RevocationError, match="Token revoked or expired"),
+    ):
+        client.refresh("refresh-token")
 
 
 # ---------------------------------------------------------------------------

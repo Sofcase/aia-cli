@@ -3,16 +3,16 @@
 
 """CLI integration tests using Typer's CliRunner."""
 
-import pytest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from typer.testing import CliRunner
 
 from aia import __version__
 from aia.auth.auth_client import NetworkError, RevocationError
 from aia.cli.main import app
-from aia.config.defaults import ProviderCredentials
 from aia.config.app_config import AppConfig
+from aia.config.defaults import ProviderCredentials
 
 runner = CliRunner()
 
@@ -296,12 +296,14 @@ def test_version_flag_bypasses_preflight():
 
 
 def test_preflight_passes_when_token_valid():
-    from aia.auth.preflight import run_preflight
-    from rich.console import Console
     import datetime as dt
 
-    future = (dt.datetime.utcnow() + dt.timedelta(hours=1)).isoformat()
-    recent = (dt.datetime.utcnow() - dt.timedelta(minutes=30)).isoformat()
+    from rich.console import Console
+
+    from aia.auth.preflight import run_preflight
+
+    future = (dt.datetime.now(tz=dt.UTC) + dt.timedelta(hours=1)).isoformat()
+    recent = (dt.datetime.now(tz=dt.UTC) - dt.timedelta(minutes=30)).isoformat()
     token = {
         "access_token": "tok",
         "expires_at": future,
@@ -318,8 +320,9 @@ def test_preflight_passes_when_token_valid():
 
 
 def test_preflight_triggers_activation_when_no_token():
-    from aia.auth.preflight import run_preflight
     from rich.console import Console
+
+    from aia.auth.preflight import run_preflight
 
     tui = MagicMock()
     with (
@@ -333,13 +336,15 @@ def test_preflight_triggers_activation_when_no_token():
 
 
 def test_preflight_refreshes_expired_token():
-    from aia.auth.preflight import run_preflight
-    from aia.auth.auth_client import RefreshResult
-    from rich.console import Console
     import datetime as dt
 
-    past = (dt.datetime.utcnow() - dt.timedelta(hours=1)).isoformat()
-    now = dt.datetime.utcnow()
+    from rich.console import Console
+
+    from aia.auth.auth_client import RefreshResult
+    from aia.auth.preflight import run_preflight
+
+    past = (dt.datetime.now(tz=dt.UTC) - dt.timedelta(hours=1)).isoformat()
+    now = dt.datetime.now(tz=dt.UTC)
     token = {
         "access_token": "old",
         "expires_at": past,
@@ -372,11 +377,12 @@ def test_preflight_refreshes_expired_token():
 
 
 def test_preflight_offline_within_grace_period_warns_and_passes():
-    from aia.auth.preflight import run_preflight
     import datetime as dt
 
-    past = (dt.datetime.utcnow() - dt.timedelta(hours=1)).isoformat()
-    offline_until = (dt.datetime.utcnow() + dt.timedelta(days=7)).isoformat()
+    from aia.auth.preflight import run_preflight
+
+    past = (dt.datetime.now(tz=dt.UTC) - dt.timedelta(hours=1)).isoformat()
+    offline_until = (dt.datetime.now(tz=dt.UTC) + dt.timedelta(days=7)).isoformat()
     token = {
         "access_token": "old",
         "expires_at": past,
@@ -403,13 +409,15 @@ def test_preflight_offline_within_grace_period_warns_and_passes():
 
 
 def test_preflight_offline_expired_blocks():
-    from aia.auth.preflight import run_preflight
-    from rich.console import Console
     import datetime as dt
-    import typer
 
-    past = (dt.datetime.utcnow() - dt.timedelta(hours=1)).isoformat()
-    offline_expired = (dt.datetime.utcnow() - dt.timedelta(days=1)).isoformat()
+    import typer
+    from rich.console import Console
+
+    from aia.auth.preflight import run_preflight
+
+    past = (dt.datetime.now(tz=dt.UTC) - dt.timedelta(hours=1)).isoformat()
+    offline_expired = (dt.datetime.now(tz=dt.UTC) - dt.timedelta(days=1)).isoformat()
     token = {
         "access_token": "old",
         "expires_at": past,
@@ -436,12 +444,14 @@ def test_preflight_offline_expired_blocks():
 
 
 def test_preflight_revocation_clears_token_and_blocks():
-    from aia.auth.preflight import run_preflight
-    from rich.console import Console
     import datetime as dt
-    import typer
 
-    past = (dt.datetime.utcnow() - dt.timedelta(hours=1)).isoformat()
+    import typer
+    from rich.console import Console
+
+    from aia.auth.preflight import run_preflight
+
+    past = (dt.datetime.now(tz=dt.UTC) - dt.timedelta(hours=1)).isoformat()
     token = {
         "access_token": "old",
         "expires_at": past,
@@ -468,12 +478,14 @@ def test_preflight_revocation_clears_token_and_blocks():
 
 
 def test_preflight_expired_no_refresh_token_shows_error():
-    from aia.auth.preflight import run_preflight
-    from rich.console import Console
     import datetime as dt
-    import typer
 
-    past = (dt.datetime.utcnow() - dt.timedelta(hours=1)).isoformat()
+    import typer
+    from rich.console import Console
+
+    from aia.auth.preflight import run_preflight
+
+    past = (dt.datetime.now(tz=dt.UTC) - dt.timedelta(hours=1)).isoformat()
     token = {
         "access_token": "old",
         "expires_at": past,
@@ -503,14 +515,15 @@ def _valid_token_status_due(**extra):
     """Return a not-yet-expired token with no last_status_check (check due)."""
     import datetime as dt
 
-    future = (dt.datetime.utcnow() + dt.timedelta(hours=1)).isoformat()
+    future = (dt.datetime.now(tz=dt.UTC) + dt.timedelta(hours=1)).isoformat()
     return {"access_token": "tok", "expires_at": future, **extra}
 
 
 def test_status_check_passes_active_account_and_updates_timestamp():
-    from aia.auth.preflight import run_preflight
-    from aia.auth.auth_client import AccountStatus
     from rich.console import Console
+
+    from aia.auth.auth_client import AccountStatus
+    from aia.auth.preflight import run_preflight
 
     token = _valid_token_status_due()
     mock_store = MagicMock()
@@ -533,10 +546,11 @@ def test_status_check_passes_active_account_and_updates_timestamp():
 
 
 def test_status_check_revoked_account_deletes_token_and_blocks():
-    from aia.auth.preflight import run_preflight
-    from aia.auth.auth_client import AccountStatus
-    from rich.console import Console
     import typer
+    from rich.console import Console
+
+    from aia.auth.auth_client import AccountStatus
+    from aia.auth.preflight import run_preflight
 
     token = _valid_token_status_due()
     mock_store = MagicMock()
@@ -560,10 +574,11 @@ def test_status_check_revoked_account_deletes_token_and_blocks():
 
 
 def test_status_check_401_deletes_token_and_blocks():
-    from aia.auth.preflight import run_preflight
-    from aia.auth.auth_client import RevocationError
-    from rich.console import Console
     import typer
+    from rich.console import Console
+
+    from aia.auth.auth_client import RevocationError
+    from aia.auth.preflight import run_preflight
 
     token = _valid_token_status_due()
     mock_store = MagicMock()
@@ -585,11 +600,13 @@ def test_status_check_401_deletes_token_and_blocks():
 
 
 def test_status_check_network_error_within_offline_window_proceeds():
-    from aia.auth.preflight import run_preflight
-    from rich.console import Console
     import datetime as dt
 
-    offline_until = (dt.datetime.utcnow() + dt.timedelta(days=7)).isoformat()
+    from rich.console import Console
+
+    from aia.auth.preflight import run_preflight
+
+    offline_until = (dt.datetime.now(tz=dt.UTC) + dt.timedelta(days=7)).isoformat()
     token = _valid_token_status_due(offline_allowed_until=offline_until)
     mock_store = MagicMock()
     mock_store.get_token.return_value = token
@@ -608,12 +625,14 @@ def test_status_check_network_error_within_offline_window_proceeds():
 
 
 def test_status_check_network_error_expired_offline_window_blocks():
-    from aia.auth.preflight import run_preflight
-    from rich.console import Console
     import datetime as dt
-    import typer
 
-    offline_expired = (dt.datetime.utcnow() - dt.timedelta(days=1)).isoformat()
+    import typer
+    from rich.console import Console
+
+    from aia.auth.preflight import run_preflight
+
+    offline_expired = (dt.datetime.now(tz=dt.UTC) - dt.timedelta(days=1)).isoformat()
     token = _valid_token_status_due(offline_allowed_until=offline_expired)
     mock_store = MagicMock()
     mock_store.get_token.return_value = token
@@ -633,8 +652,9 @@ def test_status_check_network_error_expired_offline_window_blocks():
 
 
 def test_status_check_network_error_no_offline_window_enterprise_proceeds():
-    from aia.auth.preflight import run_preflight
     from rich.console import Console
+
+    from aia.auth.preflight import run_preflight
 
     # Enterprise token: no offline_allowed_until
     token = _valid_token_status_due(auth_kind="enterprise")
