@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo-original.jpg" alt="aia CLI logo" width="150">
+</p>
+
 # aia CLI
 
 > A general-purpose Intelligent AI agent.
