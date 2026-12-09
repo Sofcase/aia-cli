@@ -445,7 +445,11 @@ class AgentGraph:
         config = {"configurable": {"thread_id": thread_id or str(uuid.uuid4())}}
         prior_state = self.graph.get_state(config)
         prior_history_len = len((prior_state.values or {}).get("execution_history") or [])
-        result = self.graph.invoke(initial_state, config=config)
+        # version="v2" returns a GraphOutput(value, interrupts) instead of a plain dict;
+        # dict-style access on it is deprecated and will be removed in LangGraph v3.0.
+        # Unwrap .value here so the rest of the app keeps working with a plain dict.
+        output = self.graph.invoke(initial_state, config=config, version="v2")
+        result = output.value
         result["turn_execution_history"] = (result.get("execution_history") or [])[
             prior_history_len:
         ]
