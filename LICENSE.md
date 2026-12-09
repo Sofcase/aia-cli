@@ -2,7 +2,7 @@
 
 Copyright © 2026 Sofcase. All rights reserved.
 
-This license permits personal use and approved nonprofit community use of the software, but does not permit Business Use, also referred to in this license as Commercial Use, except under a separate paid subscription from the licensor. Enterprise Use is a subset of Business Use and may also require an enterprise subscription under LICENSE_EE.md for access to Enterprise Features or Enterprise Edition source code.
+This license permits personal use of the software, but does not permit Business Use, also referred to in this license as Commercial Use, except under a separate paid subscription from the licensor. Enterprise Use is a subset of Business Use and may also require an enterprise subscription under LICENSE_EE.md for access to Enterprise Features or Enterprise Edition source code.
 
 ## Scope And Carve-Outs
 
@@ -33,10 +33,6 @@ By using, copying, modifying, distributing, making available, or preparing deriv
 
 "Personal Use" means use by an individual solely for private learning, research, evaluation, experimentation, or other personal purposes, and not for or on behalf of any employer, client, business, governmental body, or other organization.
 
-"Nonprofit Organization" means an entity that is organized and operated primarily for charitable, educational, religious, scientific, or other public-interest purposes and that is not operated for private profit.
-
-"Nonprofit Use" means use of the software by a Nonprofit Organization solely in furtherance of its nonprofit mission and not for commercial advantage or private commercial gain.
-
 "Business Use" means any use by or for a for-profit entity, any use in connection with internal business operations, client services, product development, hosted or managed services, revenue generation, commercial support, or any other commercial advantage.
 
 "Enterprise Use" means Business Use by a larger organization, including use by an entity and its Affiliates under centralized procurement, security, compliance, or operational controls. Enterprise Use is a subset of Business Use.
@@ -48,14 +44,9 @@ Subject to these terms, the licensor grants you a non-exclusive, royalty-free, w
 ## Subscription Requirements
 
 1. Personal Use is permitted without a Subscription.
-2. Nonprofit Use is permitted only while you hold an active $0 nonprofit Subscription issued or approved by the licensor.
-3. Business Use, also referred to as Commercial Use, is permitted only while you hold an active paid business or commercial Subscription issued by the licensor that covers the relevant use.
-4. Enterprise Use is a subset of Business Use. Access to Enterprise Features or Enterprise Edition source code also requires an active enterprise subscription as described in LICENSE_EE.md.
-5. Any use not expressly permitted under Sections 1 through 4 is prohibited unless separately authorized in writing by the licensor.
-
-## Eligibility And Verification
-
-The licensor may require reasonable documentation to verify eligibility for a $0 nonprofit Subscription, including proof of nonprofit status, mission, jurisdiction of formation, and intended use. The licensor may approve, deny, suspend, or revoke a $0 nonprofit Subscription if eligibility is not established or is no longer maintained.
+2. Business Use, also referred to as Commercial Use, is permitted only while you hold an active paid business or commercial Subscription issued by the licensor that covers the relevant use.
+3. Enterprise Use is a subset of Business Use. Access to Enterprise Features or Enterprise Edition source code also requires an active enterprise subscription as described in LICENSE_EE.md.
+4. Any use not expressly permitted under items 1 through 3 is prohibited unless separately authorized in writing by the licensor.
 
 You are responsible for ensuring that your Subscription category accurately reflects your actual use of the software. A change in your use requires a corresponding change in Subscription before continuing that use.
 
@@ -106,8 +97,7 @@ Any use of the software that does not comply with these terms, including use wit
 The licensor may terminate or suspend your rights under this license upon notice if:
 
 1. You fail to maintain the Subscription required for your category of use;
-2. You misrepresent your eligibility for a $0 nonprofit Subscription;
-3. You materially breach these terms.
+2. You materially breach these terms.
 
 If the licensor notifies you of a curable breach and you cure that breach within thirty (30) days, the licensor may reinstate your rights in writing. Repeated or intentional breaches may be deemed incurable.
 
