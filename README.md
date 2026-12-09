@@ -1,8 +1,14 @@
+<p align="center">
+  <img src="assets/aia-os-logo.svg" alt="aia CLI logo" width="80">
+  <br>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.11+-blue.svg" alt="Python 3.11+"></a>
+  <a href="https://github.com/Sofcase/aia-cli/releases/latest"><img src="https://img.shields.io/github/v/release/Sofcase/aia-cli" alt="Latest release"></a>
+</p>
+
 # aia CLI
 
 > A general-purpose Intelligent AI agent.
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
 
 `aia CLI` is designed for Unix-like systems, including Linux and macOS. It can inspect files, propose a plan, ask for approval, and complete real tasks inside a directory you trust.
